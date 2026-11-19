@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<title>Office Supply Count</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --black:#000;--panel:#141414;--field:#0b0b0b;--line:#262626;
+    --gold:#B9975B;--gold2:#DFBA7C;--grey:#DBDCDD;--muted:#979797;--red:#e58b7b;--green:#93c28e;
+    --ease:cubic-bezier(.22,.8,.24,1);
+    --sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);
+    --sal:env(safe-area-inset-left,0px);--sar:env(safe-area-inset-right,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;background:var(--black);color:#fff;font-family:Poppins,Arial,sans-serif;font-weight:300;
+    -webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%;overscroll-behavior-y:none}
+  body{min-height:100vh;min-height:100dvh}
+  button,input{font-family:inherit;touch-action:manipulation}
+  h1,h2,h3{font-weight:500;margin:0}
+
+  /* Shell */
+  .top{position:sticky;top:0;z-index:5;background:rgba(0,0,0,.86);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    padding:calc(12px + var(--sat)) calc(18px + var(--sar)) 12px calc(18px + var(--sal));
+    transition:opacity .3s var(--ease),transform .3s var(--ease)}
+  .top.hidden{opacity:0;transform:translateY(-100%);pointer-events:none;position:absolute;left:0;right:0}
+  .top-inner{max-width:560px;margin:0 auto}
+  .top-row{display:flex;justify-content:space-between;align-items:baseline}
+  .count{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .progress{height:3px;background:var(--line);border-radius:3px;overflow:hidden;margin-top:10px}
+  .progress>div{height:100%;width:0;background:linear-gradient(90deg,var(--gold),var(--gold2));transition:width .5s var(--ease)}
+  .wrap{max-width:560px;margin:0 auto;padding:18px calc(18px + var(--sar)) 0 calc(18px + var(--sal));overflow-x:clip}
+  .wrap.solo{padding-top:calc(24px + var(--sat))}
+  .view{padding-bottom:calc(24px + var(--sab))}
+
+  /* View transitions */
+  .view.in-fwd{animation:inFwd .38s var(--ease) both}
+  .view.in-back{animation:inBack .38s var(--ease) both}
+  .view.in-fade{animation:inFade .45s var(--ease) both}
+  .view.out-fwd{animation:outFwd .18s ease-in both}
+  .view.out-back{animation:outBack .18s ease-in both}
+  .view.out-fade{animation:outFade .18s ease-in both}
+  @keyframes inFwd{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
+  @keyframes inBack{from{opacity:0;transform:translateX(-40px)}to{opacity:1;transform:none}}
+  @keyframes inFade{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+  @keyframes outFwd{to{opacity:0;transform:translateX(-30px)}}
+  @keyframes outBack{to{opacity:0;transform:translateX(30px)}}
+  @keyframes outFade{to{opacity:0;transform:translateY(-8px)}}
+  .rise{animation:inFade .5s var(--ease) both;animation-delay:calc(var(--i,0) * 45ms)}
+
+  /* Type */
+  .eyebrow{font-size:11px;letter-spacing:2px;text-transform:uppercase;color:var(--gold)}
+  .muted{color:var(--muted)}
+  h1{font-size:clamp(22px,6vw,26px);letter-spacing:.2px;margin-top:6px}
+  .lead{color:var(--muted);font-size:14px;margin:8px 0 0;line-height:1.55}
+
+  /* Cards & buttons */
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-top:16px}
+  .btn{font-size:16px;font-weight:500;border-radius:12px;border:1px solid var(--gold);background:var(--gold);color:#000;
+    min-height:54px;padding:14px 18px;cursor:pointer;width:100%;
+    transition:transform .12s var(--ease),background-color .2s,opacity .2s}
+  .btn:active{transform:scale(.97)}
+  .btn.ghost{background:transparent;color:var(--gold)}
+  .btn:disabled{opacity:.3;cursor:default;transform:none}
+  @media (hover:hover){.btn:not(:disabled):hover{background:var(--gold2)}.btn.ghost:not(:disabled):hover{background:#1c170f}}
+  .stack>*+*{margin-top:10px}
+  .row{display:flex;gap:10px}.row>*{flex:1}
+
+  /* Sticky action bar (thumb reach on phones) */
+  .actions{position:sticky;bottom:0;z-index:4;margin:18px -18px 0;padding:12px 18px calc(12px + var(--sab));
+    background:linear-gradient(to top,#000 70%,rgba(0,0,0,0))}
+  .actions .sub{display:flex;justify-content:space-between;margin-top:6px}
+  .linkbtn{background:none;border:0;color:var(--muted);font-size:14px;cursor:pointer;padding:10px 4px;min-height:44px;transition:color .2s}
+  @media (hover:hover){.linkbtn:hover{color:var(--gold)}}
+  .linkbtn:active{color:var(--gold)}
+
+  /* Home route */
+  .floor{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--gold);margin-top:18px}
+  .floor:first-child{margin-top:4px}
+  .stops{list-style:none;padding:0;margin:6px 0 0}
+  .stops li{display:flex;justify-content:space-between;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .stops li:last-child{border:0}
+  .pill{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .pill.done{color:var(--gold)}
+
+  /* Walk card */
+  .walk{text-align:center;padding:44px 20px}
+  .arrow{display:inline-flex;width:58px;height:58px;border-radius:50%;border:1px solid var(--gold);align-items:center;justify-content:center;
+    color:var(--gold);font-size:24px;margin-bottom:16px;animation:float 2.2s ease-in-out infinite}
+  .arrow.down{animation-name:floatDown}
+  @keyframes float{0%,100%{transform:translateX(0)}50%{transform:translateX(5px)}}
+  @keyframes floatDown{0%,100%{transform:translateY(0)}50%{transform:translateY(5px)}}
+  .walk h2{font-size:clamp(22px,6.5vw,26px);margin:8px 0 6px}
+
+  /* Item card */
+  .loc{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--grey);flex-wrap:wrap}
+  .loc .dot{width:7px;height:7px;border-radius:50%;background:var(--gold);flex:none}
+  .item-name{font-size:clamp(23px,7vw,28px);font-weight:500;margin:12px 0 6px;line-height:1.2;word-break:break-word}
+  .par{font-size:14px;color:var(--muted);line-height:1.5}
+  .par b{color:var(--gold);font-weight:500}
+  .stepper{display:flex;align-items:stretch;gap:10px;margin:24px 0 8px}
+  .stepper button{flex:none;width:64px;height:64px;border-radius:14px;border:1px solid var(--line);background:var(--field);color:#fff;font-size:28px;
+    cursor:pointer;transition:transform .1s var(--ease),border-color .2s,background-color .2s;user-select:none;-webkit-user-select:none}
+  .stepper button:active{transform:scale(.92);border-color:var(--gold);background:#1a160e}
+  .stepper input{flex:1;min-width:0;height:64px;text-align:center;font-size:30px;font-weight:500;background:var(--field);color:#fff;
+    border:1px solid var(--line);border-radius:14px;transition:border-color .2s;-moz-appearance:textfield;appearance:textfield}
+  .stepper input::-webkit-outer-spin-button,.stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+  .stepper input:focus,.text:focus,.qty:focus{outline:none;border-color:var(--gold)}
+  .pulse{animation:pulse .22s var(--ease)}
+  @keyframes pulse{50%{transform:scale(1.06)}}
+  .unit{text-align:center;color:var(--muted);font-size:13px;margin-bottom:14px}
+  .live{text-align:center;font-size:14px;min-height:22px;margin-bottom:6px;transition:color .25s}
+  .live.order{color:var(--red)} .live.ok{color:var(--green)}
+  .live.pop{animation:pop .3s var(--ease)}
+  @keyframes pop{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+  .q{margin-top:22px;font-size:17px}
+  .choice{display:flex;gap:10px;margin:16px 0 4px}
+  .choice button{flex:1;min-height:58px;border-radius:14px;border:1px solid var(--line);background:var(--field);color:#fff;font-size:16px;cursor:pointer;
+    transition:transform .12s var(--ease),border-color .25s,color .25s,background-color .25s}
+  .choice button:active{transform:scale(.96)}
+  .choice button.on{border-color:var(--gold);color:var(--gold);background:#1a160e}
+  .reveal{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .35s var(--ease),opacity .3s}
+  .reveal>div{overflow:hidden}
+  .reveal.open{grid-template-rows:1fr;opacity:1}
+  .reveal .inner{padding-top:14px}
+  .text{width:100%;font-size:16px;padding:14px;background:var(--field);color:#fff;border:1px solid var(--line);border-radius:12px;transition:border-color .2s}
+  label.lbl{display:block;font-size:13px;color:var(--grey);margin-bottom:8px}
+
+  /* Summary */
+  .check{display:block;width:52px;height:52px;margin-bottom:14px}
+  .check circle{stroke:var(--gold);stroke-width:1.5;fill:none;stroke-dasharray:160;stroke-dashoffset:160;animation:draw .7s var(--ease) .1s forwards}
+  .check path{stroke:var(--gold);stroke-width:2.5;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:40;stroke-dashoffset:40;animation:draw .4s var(--ease) .6s forwards}
+  @keyframes draw{to{stroke-dashoffset:0}}
+  .line{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+  .line:last-child{border:0}
+  .line .nm{font-size:15px;line-height:1.35}
+  .line .meta{font-size:12px;color:var(--muted);margin-top:2px}
+  .qwrap{text-align:center;flex:none}
+  .qty{width:72px;min-height:44px;padding:8px;text-align:center;font-size:16px;background:var(--field);color:#fff;border:1px solid var(--line);border-radius:10px;transition:border-color .2s}
+  .qwrap small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
+  .sup{display:flex;justify-content:space-between;align-items:baseline;margin-top:20px;padding-bottom:4px}
+  .sup:first-child{margin-top:0}
+  .tap{cursor:pointer;margin:0 -10px;padding-left:10px;padding-right:10px;border-radius:10px;transition:background-color .2s}
+  .tap:active{background:#1d1d1d}
+  @media (hover:hover){.tap:hover{background:#1a1a1a}}
+  .diff{font-size:14px;font-weight:500;font-variant-numeric:tabular-nums;text-align:right;flex:none}
+  .neg{color:var(--red)} .pos{color:var(--green)}
+  .tag{display:inline-block;font-size:11px;padding:3px 9px;border-radius:20px;border:1px solid var(--red);color:var(--red)}
+  .empty{color:var(--muted);font-size:14px;padding:6px 0}
+  textarea.copybox{width:100%;height:180px;margin-top:12px;background:var(--field);color:var(--grey);border:1px solid var(--line);border-radius:12px;padding:12px;
+    font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;display:none}
+
+  /* Toast */
+  .toast{position:fixed;left:50%;bottom:calc(28px + var(--sab));transform:translate(-50%,20px);background:var(--gold);color:#000;padding:12px 18px;
+    border-radius:10px;font-size:14px;font-weight:500;opacity:0;transition:opacity .25s var(--ease),transform .3s var(--ease);pointer-events:none;z-index:10;max-width:calc(100% - 32px);width:max-content;text-align:center}
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  @media (max-width:360px){.card{padding:16px}.stepper button{width:56px}.walk{padding:34px 16px}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<header class="top hidden" id="top">
+  <div class="top-inner">
+    <div class="top-row"><div class="eyebrow">Supply Count</div><div class="count" id="count"></div></div>
+    <div class="progress"><div id="bar"></div></div>
+  </div>
+</header>
+<main class="wrap" id="app"></main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+/* ---------- Data (from Office Supplies.xlsx) ----------
+   type "par": compare on-hand to par. type "ask": not on the par system. */
+const STOPS = [
+  {id:"yuchen",  floor:"Upstairs",   name:"Near Yuchen’s Office"},
+  {id:"pd",      floor:"Upstairs",   name:"Near PD"},
+  {id:"kitchen", floor:"Upstairs",   name:"Kitchenette"},
+  {id:"mpr",     floor:"Downstairs", name:"Multi-Purpose Room"},
+  {id:"lobby",   floor:"Downstairs", name:"Lobby"}
+];
+const ITEMS = [
+  {n:"Sticky Notes",            s:"yuchen",  sup:"Costco", type:"par", par:2,   unit:"box",   step:1},
+  {n:"Printing Paper",          s:"pd",      sup:"Amazon", type:"par", par:2,   unit:"pack",  step:1},
+  {n:"Laminating Sheets",       s:"pd",      sup:"Amazon", type:"par", par:2,   unit:"pack",  step:1},
+  {n:"Printer Ink (Black)",     s:"pd",      sup:"Amazon", type:"ask", why:"No par set"},
+  {n:"Printer Ink (Colour)",    s:"pd",      sup:"Amazon", type:"ask", why:"No par set"},
+  {n:"Printer Drum",            s:"pd",      sup:"Amazon", type:"ask", why:"No par set"},
+  {n:"Notebooks",               s:"pd",      sup:"Costco", type:"par", par:1,   unit:"pack",  step:1},
+  {n:"Staples",                 s:"pd",      sup:"Amazon", type:"par", par:1,   unit:"box",   step:0.5},
+  {n:"Highlighters",            s:"pd",      sup:"Costco", type:"par", par:5,   unit:"each",  step:1},
+  {n:"Batteries",               s:"pd",      sup:"Costco", type:"par", par:0.5, unit:"box",   step:0.5},
+  {n:"Sharpies",                s:"pd",      sup:"Costco", type:"par", par:0.5, unit:"box",   step:0.5},
+  {n:"Pens",                    s:"pd",      sup:"Costco", type:"par", par:0.5, unit:"box",   step:0.5},
+  {n:"Green Tea",               s:"kitchen", sup:"Costco", type:"par", par:0.5, unit:"box",   step:0.5},
+  {n:"Coffee (Decaffeinated)",  s:"kitchen", sup:"Costco", type:"par", par:1,   unit:"box",   step:0.5},
+  {n:"Coffee (Caffeinated)",    s:"kitchen", sup:"Costco", type:"par", par:0.5, unit:"box",   step:0.5},
+  {n:"Garbage Bags",            s:"mpr",     sup:"Costco", type:"par", par:1,   unit:"roll",  step:1},
+  {n:"Bottled Water",           s:"mpr",     sup:"Costco", type:"par", par:1,   unit:"pack",  step:1},
+  {n:"Paper Plates",            s:"mpr",     sup:"Costco", type:"par", par:1,   unit:"pack",  step:1},
+  {n:"Forks and Spoons",        s:"mpr",     sup:"Costco", type:"par", par:1,   unit:"box",   step:0.5},
+  {n:"Butter Knives",           s:"mpr",     sup:"Costco", type:"par", par:1,   unit:"box",   step:0.5},
+  {n:"Pine Sol",                s:"mpr",     sup:"Costco", type:"par", par:2,   unit:"bottle",step:1},
+  {n:"Lysol Wipes",             s:"mpr",     sup:"Costco", type:"par", par:6,   unit:"container",step:1},
+  {n:"Hand Soap",               s:"mpr",     sup:"Costco", type:"par", par:2,   unit:"bottle",step:1},
+  {n:"Tissue Boxes",            s:"mpr",     sup:"Costco", type:"ask", why:"Ask Josefina"},
+  {n:"Toilet Paper",            s:"mpr",     sup:"Costco", type:"ask", why:"Ask Josefina"},
+  {n:"Paper Towels – Brown and White", s:"mpr", sup:"Costco", type:"ask", why:"Ask Josefina"},
+  {n:"Windex",                  s:"mpr",     sup:"Costco", type:"ask", why:"Ask Josefina"},
+  {n:"Air Freshener",           s:"mpr",     sup:"Costco", type:"ask", why:"Judgement call", note:"Under the sink"},
+  {n:"Snacks for Customers",    s:"lobby",   sup:"Costco", type:"ask", why:"Ask CSR"}
+];
+ITEMS.forEach((it,i)=>it.id=i);
+const BASE=ITEMS.map(x=>({...x}));
+
+/* ---------- Par overrides (shared via db when available, device fallback) ---------- */
+const PKEY="tuxmat-supply-pars-v1", PAR_DOC="config/pars";
+let parOverrides={}, parDb=null;
+try{parOverrides=JSON.parse(localStorage.getItem(PKEY))||{}}catch(e){}
+function applyPars(){
+  ITEMS.forEach((it,i)=>{
+    const b=BASE[i]; Object.keys(it).forEach(k=>delete it[k]); Object.assign(it,b);
+    const o=parOverrides[b.n];
+    if(o && typeof o.par==="number"){ it.type="par"; it.par=o.par; it.unit=o.unit; it.step=o.unit==="each"?1:0.5; delete it.why; }
+  });
+  try{ // drop answers that no longer fit an item's type
+    ITEMS.forEach(it=>{const a=state.answers[it.id]; if(a && (it.type==="par"?typeof a.onHand!=="number":typeof a.need!=="boolean")){delete state.answers[it.id];delete state.orderQty[it.id]}});
+  }catch(e){}
+}
+applyPars();
+function cleanOverrides(raw){
+  const out={}; if(!raw||typeof raw!=="object") return out;
+  BASE.forEach(b=>{const o=raw[b.n]; if(o&&typeof o.par==="number"&&o.par>=0&&(o.unit==="each"||o.unit==="pack")) out[b.n]={par:o.par,unit:o.unit}});
+  return out;
+}
+function adoptOverrides(raw){
+  const next=cleanOverrides(raw);
+  if(JSON.stringify(next)===JSON.stringify(parOverrides)) return;
+  parOverrides=next;
+  try{localStorage.setItem(PKEY,JSON.stringify(parOverrides))}catch(e){}
+  applyPars();
+  if(["home","parPick"].includes(state.view)) render();
+}
+const snapData=s=>s&&typeof s.data==="function"?s.data():s;
+(async()=>{
+  try{
+    if(!window.claude||!claude.use) return;
+    const db=await claude.use("db"); if(!db) return;
+    const ref=db.doc(PAR_DOC); parDb=ref;
+    try{ const d=snapData(await ref.get()); if(d&&d.overrides) adoptOverrides(d.overrides); }catch(e){}
+    if(typeof ref.onSnapshot==="function") ref.onSnapshot(s=>{const d=snapData(s); if(d&&d.overrides) adoptOverrides(d.overrides)});
+  }catch(e){}
+})();
+async function persistPars(){
+  try{localStorage.setItem(PKEY,JSON.stringify(parOverrides))}catch(e){}
+  if(!parDb) return false;
+  try{ await parDb.set({overrides:parOverrides, updatedAt:new Date().toISOString()}); return true; }catch(e){ return false; }
+}
+
+/* ---------- State ---------- */
+const KEY="tuxmat-supply-count-v1";
+let state = load() || fresh();
+if(state.view!=="summary") state.view="home"; // reopen on the home screen
+function fresh(){return {view:"home", idx:0, answers:{}, orderQty:{}, startedAt:null}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.answers?s:null}catch(e){return null}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+
+const touch = matchMedia("(pointer:coarse)").matches;
+const reduced = matchMedia("(prefers-reduced-motion:reduce)").matches;
+const stopOf = id => STOPS.find(s=>s.id===id);
+const plural = (q,u) => u==="each" ? "each" : (q===1||q===0.5 ? u : (u==="box"?"boxes":u+"s"));
+function fmtQty(q){
+  if(q==null||isNaN(q)) return "—";
+  const r=Math.round(q*100)/100, a=Math.abs(r), sign=r<0?"−":"";
+  if(Math.abs(a%1-0.5)<1e-9){ const w=Math.floor(a); return sign+(w?w:"")+"½"; }
+  return sign+String(a);
+}
+function needsOrder(it){
+  const a=state.answers[it.id]; if(!a) return false;
+  return it.type==="par" ? a.onHand<=it.par : a.need===true;
+}
+function suggested(it){
+  const a=state.answers[it.id];
+  if(it.type==="ask") return a&&a.qty?a.qty:"";
+  return Math.max(1, Math.ceil(it.par-a.onHand));
+}
+
+/* ---------- Rendering with transitions ---------- */
+const app=document.getElementById("app");
+let busy=false, askChoice=null;
+const VIEWS={home:renderHome,walk:renderWalk,item:renderItem,summary:renderSummary,confirm:renderConfirm,
+  parPick:renderParPick,parNumber:renderParNumber,parUnit:renderParUnit};
+
+function render(dir){
+  save();
+  if(busy) return;
+  const old=app.firstElementChild;
+  const build=()=>{
+    const v=document.createElement("div");
+    v.className="view"+(dir?" in-"+dir:"");
+    app.replaceChildren(v);
+    app.classList.toggle("solo", !(state.view==="walk"||state.view==="item"));
+    VIEWS[state.view](v);
+    updateTop();
+    window.scrollTo({top:0,behavior:"instant"});
+  };
+  if(old && dir && !reduced){
+    busy=true;
+    old.classList.add("out-"+dir);
+    setTimeout(()=>{busy=false;build()},170);
+  } else build();
+}
+function updateTop(){
+  const show=state.view==="walk"||state.view==="item";
+  document.getElementById("top").classList.toggle("hidden",!show);
+  const done=Object.keys(state.answers).length;
+  document.getElementById("count").textContent=`${done} of ${ITEMS.length}`;
+  requestAnimationFrame(()=>document.getElementById("bar").style.width=(done/ITEMS.length*100)+"%");
+}
+function actions(primary, opts={}){
+  return `<div class="actions">${primary}
+    <div class="sub"><button class="linkbtn" onclick="back()">← Back</button><button class="linkbtn" onclick="go('home','fade')">Pause</button></div></div>`;
+}
+
+function renderHome(v){
+  const answered=Object.keys(state.answers).length;
+  let list="", lastFloor="", i=0;
+  STOPS.forEach(s=>{
+    if(s.floor!==lastFloor){list+=`<div class="floor rise" style="--i:${i++}">${s.floor}</div>`;lastFloor=s.floor}
+    const items=ITEMS.filter(x=>x.s===s.id), done=items.filter(x=>state.answers[x.id]).length;
+    list+=`<ul class="stops rise" style="--i:${i++}"><li><span>${s.name}</span><span class="pill ${done===items.length?"done":""}">${done===items.length?"✓ ":""}${done}/${items.length}</span></li></ul>`;
+  });
+  v.innerHTML=`
+    <div class="eyebrow">TuxMat · Office</div>
+    <h1>Supply Count</h1>
+    <p class="lead">One walk through the office, upstairs first. Enter what's on hand and the order list builds itself.</p>
+    <div class="card"><h3 style="font-size:15px;margin-bottom:6px">Route</h3>${list}</div>
+    <div class="actions stack">
+      ${answered && answered<ITEMS.length
+        ? `<button class="btn" onclick="resume()">Resume count (${answered}/${ITEMS.length})</button>
+           <button class="btn ghost" onclick="go('confirm','fade')">Start a new count</button>`
+        : answered===ITEMS.length
+        ? `<button class="btn" onclick="go('summary','fade')">View order list</button>
+           <button class="btn ghost" onclick="go('confirm','fade')">Start a new count</button>`
+        : `<button class="btn" onclick="begin()">Start count</button>`}
+      <button class="btn ghost" onclick="openPars()">Adjust pars</button>
+    </div>`;
+}
+
+/* ---------- Adjust pars ---------- */
+function parLabel(it){ return it.type==="par" ? `${fmtQty(it.par)} ${plural(it.par,it.unit)}` : it.why; }
+function openPars(){ state.parSearch=""; go("parPick","fwd"); }
+function renderParPick(v){
+  v.innerHTML=`
+    <div class="eyebrow">Adjust pars</div>
+    <h1>Which item?</h1>
+    <p class="lead">Pick the item whose par you want to change.</p>
+    <input id="parsearch" class="text" type="search" placeholder="Search items" style="margin-top:16px;margin-bottom:0" value="${esc(state.parSearch||"")}" oninput="state.parSearch=this.value;drawParList()">
+    <div class="card" id="parlist"></div>
+    ${actions("")}`;
+  drawParList(true);
+}
+function drawParList(animate){
+  const q=(state.parSearch||"").trim().toLowerCase();
+  let html="", lastStop="", i=0;
+  ITEMS.filter(it=>!q||it.n.toLowerCase().includes(q)).forEach(it=>{
+    const s=stopOf(it.s), edited=!!parOverrides[it.n];
+    if(it.s!==lastStop){html+=`<div class="floor ${animate?"rise":""}" style="--i:${i++}">${s.floor} · ${s.name}</div>`;lastStop=it.s}
+    html+=`<div class="line tap ${animate?"rise":""}" style="--i:${Math.min(i++,14)}" onclick="pickPar(${it.id})">
+      <div><div class="nm">${it.n}</div>${edited?`<div class="meta" style="color:var(--gold)">Adjusted</div>`:""}</div>
+      <div class="diff" style="font-weight:400;color:${it.type==="par"?"#fff":"var(--muted)"}">${parLabel(it)} <span class="muted">›</span></div></div>`;
+  });
+  document.getElementById("parlist").innerHTML=html||`<div class="empty">No items match.</div>`;
+}
+function pickPar(id){ const it=ITEMS[id]; state.parEdit=id; state.parDraft=it.type==="par"?it.par:""; go("parNumber","fwd"); }
+function renderParNumber(v){
+  const it=ITEMS[state.parEdit], edited=!!parOverrides[it.n];
+  v.innerHTML=`
+    <div class="eyebrow">Adjust pars</div>
+    <div class="card">
+      <div class="loc"><span class="dot"></span>Current par: ${parLabel(it)}</div>
+      <div class="item-name">${it.n}</div>
+      <div class="par">What should the new par be?${it.type!=="par"?" Setting one moves this item onto the par system.":""}</div>
+      <div class="stepper">
+        <button type="button" onclick="bumpPar(-1)" aria-label="Less">−</button>
+        <input id="pqty" type="number" inputmode="decimal" enterkeyhint="next" min="0" step="0.5" value="${state.parDraft}" placeholder="0" oninput="state.parDraft=this.value;checkPar()">
+        <button type="button" onclick="bumpPar(1)" aria-label="More">+</button>
+      </div>
+      <div class="unit">Use .5 for a half.</div>
+      ${edited?`<button class="linkbtn" style="width:100%" onclick="resetPar()">Reset to original par (${parLabel(BASE[it.id])})</button>`:""}
+    </div>
+    ${actions(`<button class="btn" id="pnext" onclick="go('parUnit','fwd')">Next</button>`)}`;
+  const q=document.getElementById("pqty");
+  if(!touch) q.focus({preventScroll:true});
+  q.addEventListener("keydown",e=>{if(e.key==="Enter"&&!document.getElementById("pnext").disabled){q.blur();go("parUnit","fwd")}});
+  checkPar();
+}
+function checkPar(){ const val=parseFloat(state.parDraft); document.getElementById("pnext").disabled=isNaN(val)||val<0; }
+function bumpPar(d){
+  const q=document.getElementById("pqty"), val=Math.max(0,(parseFloat(q.value)||0)+d*(Number.isInteger(parseFloat(q.value)||0)?1:0.5));
+  q.value=Math.round(val*100)/100; state.parDraft=q.value;
+  q.classList.remove("pulse"); void q.offsetWidth; q.classList.add("pulse"); checkPar();
+}
+function renderParUnit(v){
+  const it=ITEMS[state.parEdit], n=parseFloat(state.parDraft);
+  const cur=parOverrides[it.n]?parOverrides[it.n].unit:(it.unit==="each"?"each":it.unit==="pack"?"pack":null);
+  state.parUnit=cur;
+  v.innerHTML=`
+    <div class="eyebrow">Adjust pars</div>
+    <div class="card">
+      <div class="loc"><span class="dot"></span>New par: ${fmtQty(n)}</div>
+      <div class="item-name">${it.n}</div>
+      <div class="q">Is that eaches or packs?</div>
+      <div class="choice">
+        <button type="button" id="u-each" class="${cur==="each"?"on":""}" onclick="pickUnit('each')">${fmtQty(n)} each</button>
+        <button type="button" id="u-pack" class="${cur==="pack"?"on":""}" onclick="pickUnit('pack')">${fmtQty(n)} ${plural(n,"pack")}</button>
+      </div>
+    </div>
+    ${actions(`<button class="btn" id="psave" onclick="savePar()" ${cur?"":"disabled"}>Save par</button>`)}`;
+}
+function pickUnit(u){
+  state.parUnit=u;
+  document.getElementById("u-each").classList.toggle("on",u==="each");
+  document.getElementById("u-pack").classList.toggle("on",u==="pack");
+  document.getElementById("psave").disabled=false;
+}
+function clearItemAnswer(it){ delete state.answers[it.id]; delete state.orderQty[it.id]; }
+async function savePar(){
+  if(busy) return;
+  const it=ITEMS[state.parEdit], n=parseFloat(state.parDraft), u=state.parUnit;
+  if(isNaN(n)||n<0||!u) return;
+  const wasType=it.type, wasUnit=it.unit;
+  parOverrides[it.n]={par:n,unit:u};
+  applyPars();
+  if(wasType!=="par"||wasUnit!==u) clearItemAnswer(it);
+  const shared=await persistPars();
+  toast(`${it.n}: par set to ${fmtQty(n)} ${plural(n,u)}${shared?"":" (this device)"}`);
+  go("parPick","back");
+}
+async function resetPar(){
+  const it=ITEMS[state.parEdit], wasType=it.type, wasUnit=it.unit;
+  delete parOverrides[it.n]; applyPars();
+  if(it.type!==wasType||it.unit!==wasUnit) clearItemAnswer(it);
+  const shared=await persistPars();
+  toast(`${it.n}: original par restored${shared?"":" (this device)"}`);
+  go("parPick","back");
+}
+
+function renderConfirm(v){
+  v.innerHTML=`<div class="card" style="margin-top:30vh">
+    <h3>Start a new count?</h3>
+    <p class="lead">This clears the counts entered so far.</p>
+    <div class="row" style="margin-top:18px"><button class="btn ghost" onclick="go('home','fade')">Cancel</button><button class="btn" onclick="begin()">Clear and start</button></div></div>`;
+}
+
+function renderWalk(v){
+  const it=ITEMS[state.idx], s=stopOf(it.s), prev=state.idx>0?stopOf(ITEMS[state.idx-1].s):null;
+  const changeFloor = prev && prev.floor!==s.floor;
+  const n=ITEMS.filter(i=>i.s===s.id).length;
+  v.innerHTML=`
+    <div class="card walk">
+      <div class="arrow ${changeFloor?"down":""}">${changeFloor?"↓":"→"}</div>
+      <div class="eyebrow">${changeFloor?"Head "+s.floor.toLowerCase():state.idx===0?"First stop":"Next stop"}</div>
+      <h2>${s.name}</h2>
+      <div class="muted" style="font-size:14px">${s.floor} · ${n} item${n>1?"s":""} here</div>
+    </div>
+    ${actions(`<button class="btn" onclick="go('item','fwd')">I'm here</button>`)}`;
+}
+
+function renderItem(v){
+  const it=ITEMS[state.idx], s=stopOf(it.s), a=state.answers[it.id]||{};
+  const locLine=`<div class="loc"><span class="dot"></span>${s.floor} · ${s.name}${it.note?" · "+it.note:""}</div>`;
+  let body;
+  if(it.type==="par"){
+    const val=a.onHand!=null?a.onHand:"";
+    body=`
+      <div class="par">Par: <b>${fmtQty(it.par)} ${plural(it.par,it.unit)}</b> · order when at or below par</div>
+      <div class="stepper">
+        <button type="button" onclick="bump(-1)" aria-label="Less">−</button>
+        <input id="qty" type="number" inputmode="decimal" enterkeyhint="next" min="0" step="${it.step}" value="${val}" placeholder="0" oninput="live()">
+        <button type="button" onclick="bump(1)" aria-label="More">+</button>
+      </div>
+      <div class="unit">${plural(2,it.unit)==="each"?"How many":"How many "+plural(2,it.unit)} on hand?${it.step===0.5?" Partial boxes count as ½.":""}</div>
+      <div class="live" id="live"></div>`;
+  } else {
+    askChoice = a.need!==undefined ? a.need : null;
+    body=`
+      <div class="par"><b>${it.why}</b> · not on the par system</div>
+      <div class="q">Do we need to order more?</div>
+      <div class="choice">
+        <button type="button" id="yes" class="${a.need===true?"on":""}" onclick="pick(true)">Yes</button>
+        <button type="button" id="no" class="${a.need===false?"on":""}" onclick="pick(false)">No</button>
+      </div>
+      <div class="reveal ${a.need===true?"open":""}" id="howmany"><div><div class="inner">
+        <label class="lbl" for="askqty">If so, how many?</label>
+        <input id="askqty" class="text" type="text" enterkeyhint="done" placeholder="e.g. 2 packs" value="${a.qty?esc(a.qty):""}">
+      </div></div></div>`;
+  }
+  v.innerHTML=`
+    <div class="card">${locLine}<div class="item-name">${it.n}</div>${body}</div>
+    ${actions(`<button class="btn" id="next" onclick="next()">${state.idx===ITEMS.length-1?"Finish":"Next"}</button>`)}`;
+  if(it.type==="par"){
+    live(true);
+    const q=document.getElementById("qty");
+    if(!touch) q.focus({preventScroll:true});
+    q.addEventListener("keydown",e=>{if(e.key==="Enter"){q.blur();next()}});
+  } else {
+    document.getElementById("next").disabled=(askChoice===null);
+    document.getElementById("askqty").addEventListener("keydown",e=>{if(e.key==="Enter"){e.target.blur();next()}});
+  }
+}
+
+function pick(val){
+  askChoice=val;
+  document.getElementById("yes").classList.toggle("on",val===true);
+  document.getElementById("no").classList.toggle("on",val===false);
+  document.getElementById("howmany").classList.toggle("open",val);
+  document.getElementById("next").disabled=false;
+  if(val && !touch) setTimeout(()=>document.getElementById("askqty").focus({preventScroll:true}),200);
+}
+function bump(d){
+  const it=ITEMS[state.idx], q=document.getElementById("qty");
+  const val=Math.max(0,(parseFloat(q.value)||0)+d*it.step);
+  q.value=Math.round(val*100)/100;
+  q.classList.remove("pulse"); void q.offsetWidth; q.classList.add("pulse");
+  if(navigator.vibrate) try{navigator.vibrate(8)}catch(e){}
+  live();
+}
+let lastLive="";
+function live(initial){
+  const it=ITEMS[state.idx], el=document.getElementById("live"), raw=document.getElementById("qty").value;
+  const btn=document.getElementById("next");
+  let cls="live", txt="";
+  if(raw===""||isNaN(parseFloat(raw))){btn.disabled=true}
+  else{
+    btn.disabled=false;
+    const val=parseFloat(raw), diff=val-it.par;
+    if(val<=it.par){cls="live order";txt=`${diff===0?"At par":fmtQty(Math.abs(diff))+" below par"} · order more`}
+    else{cls="live ok";txt=`${fmtQty(diff)} above par · no order needed`}
+  }
+  el.textContent=txt; el.className=cls;
+  if(!initial && cls!==lastLive){void el.offsetWidth; el.classList.add("pop")}
+  lastLive=cls;
+}
+
+function next(){
+  if(busy) return;
+  const it=ITEMS[state.idx];
+  if(it.type==="par"){
+    const val=parseFloat(document.getElementById("qty").value); if(isNaN(val)||val<0) return;
+    state.answers[it.id]={onHand:val};
+  } else {
+    if(askChoice===null) return;
+    state.answers[it.id]={need:askChoice, qty:askChoice?document.getElementById("askqty").value.trim():""};
+  }
+  delete state.orderQty[it.id];
+  askChoice=null;
+  if(state.idx>=ITEMS.length-1){state.view="summary"; render("fade"); return}
+  const cur=it.s; state.idx++;
+  state.view = ITEMS[state.idx].s!==cur ? "walk" : "item";
+  render("fwd");
+}
+function back(){
+  if(busy) return;
+  askChoice=null;
+  if(state.view==="parUnit"){go("parNumber","back");return}
+  if(state.view==="parNumber"){go("parPick","back");return}
+  if(state.view==="parPick"){go("home","back");return}
+  if(state.view==="item"){
+    const prev=state.idx>0?ITEMS[state.idx-1]:null;
+    if(!prev || prev.s!==ITEMS[state.idx].s){state.view="walk"; render("back"); return}
+    state.idx--; render("back"); return;
+  }
+  if(state.view==="walk"){
+    if(state.idx===0){go("home","fade");return}
+    state.idx--; state.view="item"; render("back");
+  }
+}
+function begin(){ state=fresh(); state.startedAt=new Date().toISOString(); state.view="walk"; render("fwd"); }
+function resume(){ const i=ITEMS.findIndex(x=>!state.answers[x.id]); state.idx=i<0?0:i; state.view="walk"; render("fwd"); }
+function go(view,dir){ askChoice=null; state.view=view; render(dir); }
+function edit(id){ state.idx=id; state.view="item"; render("fwd"); }
+
+function renderSummary(v){
+  const orders=ITEMS.filter(needsOrder);
+  const date=new Date(state.startedAt||Date.now()).toLocaleDateString("en-CA",{year:"numeric",month:"long",day:"numeric"});
+  const bySup={}; orders.forEach(it=>(bySup[it.sup]=bySup[it.sup]||[]).push(it));
+  let i=0, orderHtml="";
+  if(!orders.length) orderHtml=`<div class="empty">Everything is above par. Nothing to order.</div>`;
+  Object.keys(bySup).sort().forEach(sup=>{
+    orderHtml+=`<div class="sup rise" style="--i:${i++}"><span class="floor" style="margin:0">${sup}</span><span class="pill">${bySup[sup].length} item${bySup[sup].length>1?"s":""}</span></div>`;
+    bySup[sup].forEach(it=>{
+      const a=state.answers[it.id];
+      const q=state.orderQty[it.id]!=null?state.orderQty[it.id]:suggested(it);
+      const meta = it.type==="par" ? `On hand ${fmtQty(a.onHand)} · par ${fmtQty(it.par)} ${plural(it.par,it.unit)}` : it.why;
+      orderHtml+=`<div class="line rise" style="--i:${i++}">
+        <div><div class="nm">${it.n}</div><div class="meta">${meta}</div></div>
+        <div class="qwrap"><input class="qty" ${it.type==="par"?`type="number" inputmode="decimal" min="0" step="${it.step}"`:'type="text"'} value="${esc(String(q))}" onchange="setQty(${it.id},this.value)" aria-label="Order quantity for ${esc(it.n)}">
+        ${it.type==="par"?`<small>${plural(2,it.unit)}</small>`:""}</div></div>`;
+    });
+  });
+
+  let full="", lastStop="";
+  ITEMS.forEach(it=>{
+    const a=state.answers[it.id], s=stopOf(it.s);
+    if(it.s!==lastStop){full+=`<div class="floor">${s.floor} · ${s.name}</div>`;lastStop=it.s}
+    let meta, diff="—";
+    if(it.type==="par"){
+      meta=`On hand ${a?fmtQty(a.onHand):"—"} · par ${fmtQty(it.par)} ${plural(it.par,it.unit)}`;
+      if(a){const d=a.onHand-it.par; diff=`<span class="${d<=0?"neg":"pos"}">${d>0?"+":""}${d===0?"0":fmtQty(d)}</span>`}
+    } else {
+      meta=it.why;
+      if(a) diff=a.need?`<span class="tag">Order${a.qty?" · "+esc(a.qty):""}</span>`:`<span class="pos">No</span>`;
+    }
+    full+=`<div class="line tap" onclick="edit(${it.id})"><div><div class="nm">${it.n}</div><div class="meta">${meta}</div></div><div class="diff">${diff}</div></div>`;
+  });
+
+  v.innerHTML=`
+    <svg class="check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-15"/></svg>
+    <div class="eyebrow">Count complete · ${date}</div>
+    <h1>Order list</h1>
+    <p class="lead">${orders.length} item${orders.length===1?"":"s"} at or below par. Quantities are suggestions; adjust before ordering.</p>
+    <div class="card">${orderHtml}<textarea class="copybox" id="copybox" readonly></textarea></div>
+    <div class="actions"><button class="btn" onclick="copyList()">Copy order list</button></div>
+    <div class="card" style="margin-top:6px">
+      <h3 style="font-size:15px">Full count</h3>
+      <p class="muted" style="font-size:12px;margin:4px 0 6px">Difference = on hand − par. Tap an item to change it.</p>
+      ${full}
+    </div>
+    <div class="row" style="margin-top:14px"><button class="linkbtn" style="text-align:left" onclick="go('home','fade')">← Home</button>
+      <button class="linkbtn" style="text-align:right" onclick="go('confirm','fade')">Start a new count</button></div>`;
+}
+function setQty(id,val){ state.orderQty[id]=val; save(); }
+function orderText(){
+  const orders=ITEMS.filter(needsOrder); if(!orders.length) return "Supply count: nothing to order.";
+  const bySup={}; orders.forEach(it=>(bySup[it.sup]=bySup[it.sup]||[]).push(it));
+  let t=`Office supply order — ${new Date(state.startedAt||Date.now()).toLocaleDateString("en-CA")}\n`;
+  Object.keys(bySup).sort().forEach(sup=>{
+    t+=`\n${sup}\n`;
+    bySup[sup].forEach(it=>{
+      const q=state.orderQty[it.id]!=null?state.orderQty[it.id]:suggested(it);
+      const unit=it.type==="par"?" "+plural(parseFloat(q),it.unit):"";
+      t+=`- ${it.n}: ${q||"qty TBD"}${q?unit:""}\n`;
+    });
+  });
+  return t;
+}
+function copyList(){
+  const t=orderText();
+  const fallback=()=>{const box=document.getElementById("copybox"); box.style.display="block"; box.value=t; box.focus(); box.select(); box.scrollIntoView({behavior:"smooth",block:"center"}); toast("Select and copy the text below");};
+  try{ navigator.clipboard.writeText(t).then(()=>toast("Order list copied")).catch(fallback); }catch(e){ fallback(); }
+}
+function toast(m){const el=document.getElementById("toast");el.textContent=m;el.classList.add("show");clearTimeout(toast.t);toast.t=setTimeout(()=>el.classList.remove("show"),1900)}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}
+
+render("fade");
+</script>
+</body>
+</html>
