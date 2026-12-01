@@ -125,12 +125,21 @@
     transition:transform .12s var(--ease),border-color .25s,color .25s,background-color .25s}
   .choice button:active{transform:scale(.96)}
   .choice button.on{border-color:var(--gold);color:var(--gold);background:#1a160e}
+  .choice.grid{display:grid;grid-template-columns:1fr 1fr;margin-top:0}
+  .choice.grid button{min-height:58px;font-size:14px;padding:8px 6px;line-height:1.25}
+  .choice.grid button small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
   .reveal{display:grid;grid-template-rows:0fr;opacity:0;transition:grid-template-rows .35s var(--ease),opacity .3s}
   .reveal>div{overflow:hidden}
   .reveal.open{grid-template-rows:1fr;opacity:1}
   .reveal .inner{padding-top:14px}
   .text{width:100%;font-size:16px;padding:14px;background:var(--field);color:#fff;border:1px solid var(--line);border-radius:12px;transition:border-color .2s}
   label.lbl{display:block;font-size:13px;color:var(--grey);margin-bottom:8px}
+
+  /* Help */
+  .help h3{font-size:16px;margin-bottom:8px}
+  .help p{font-size:14px;line-height:1.6;color:var(--grey);margin:8px 0 0}
+  .help b{color:var(--gold);font-weight:500}
+  .example{margin-top:12px;padding:14px;border-radius:12px;background:var(--field);border:1px solid var(--line);font-size:14px;line-height:1.6;color:var(--grey)}
 
   /* Summary */
   .check{display:block;width:52px;height:52px;margin-bottom:14px}
@@ -201,6 +210,8 @@ const ITEMS = [
   {n:"Green Tea",               s:"kitchen", sup:"Costco", type:"par", par:0.5, unit:"box",   step:0.5},
   {n:"Coffee (Decaffeinated)",  s:"kitchen", sup:"Costco", type:"par", par:1,   unit:"box",   step:0.5},
   {n:"Coffee (Caffeinated)",    s:"kitchen", sup:"Costco", type:"par", par:0.5, unit:"box",   step:0.5},
+  {n:"Matcha",                  s:"kitchen", sup:"", type:"ask", why:"No par set"},
+  {n:"Hojicha",                 s:"kitchen", sup:"", type:"ask", why:"No par set"},
   {n:"Garbage Bags",            s:"mpr",     sup:"Costco", type:"par", par:1,   unit:"roll",  step:1},
   {n:"Bottled Water",           s:"mpr",     sup:"Costco", type:"par", par:1,   unit:"pack",  step:1},
   {n:"Paper Plates",            s:"mpr",     sup:"Costco", type:"par", par:1,   unit:"pack",  step:1},
@@ -216,27 +227,52 @@ const ITEMS = [
   {n:"Air Freshener",           s:"mpr",     sup:"Costco", type:"ask", why:"Judgement call", note:"Under the sink"},
   {n:"Snacks for Customers",    s:"lobby",   sup:"Costco", type:"ask", why:"Ask CSR"}
 ];
-ITEMS.forEach((it,i)=>it.id=i);
-const BASE=ITEMS.map(x=>({...x}));
+const BASE=ITEMS.map((x,i)=>({...x,id:i}));
+ITEMS.length=0;
+
+/* ---------- Added items (shared via db when available, device fallback) ---------- */
+const CKEY="tuxmat-supply-items-v1", ITEM_DOC="config/items";
+let CUSTOM=[], itemDb=null;
+function cleanCustom(raw){
+  if(!Array.isArray(raw)) return [];
+  const seen=new Set(BASE.map(b=>b.n.toLowerCase())), out=[];
+  raw.forEach(c=>{
+    if(!c||typeof c.id!=="string"||!/^c[a-z0-9]{3,30}$/.test(c.id)||typeof c.n!=="string"||!STOPS.some(s=>s.id===c.s)) return;
+    const n=c.n.replace(/[<>]/g,"").trim().slice(0,80); if(!n||seen.has(n.toLowerCase())) return; seen.add(n.toLowerCase());
+    const it={id:c.id,n,s:c.s,sup:"",custom:true};
+    if(typeof c.par==="number"&&c.par>=0&&(c.unit==="each"||c.unit==="pack")){it.type="par";it.par=c.par;it.unit=c.unit;it.step=c.unit==="each"?1:0.5}
+    else{it.type="ask";it.why="No par set"}
+    out.push(it);
+  });
+  return out;
+}
+const toRaw=c=>c.type==="par"?{id:c.id,n:c.n,s:c.s,par:c.par,unit:c.unit}:{id:c.id,n:c.n,s:c.s};
+try{CUSTOM=cleanCustom(JSON.parse(localStorage.getItem(CKEY)))}catch(e){}
+const byId=id=>ITEMS.find(x=>String(x.id)===String(id));
+const origOf=it=>[...BASE,...CUSTOM].find(x=>x.id===it.id)||it;
 
 /* ---------- Par overrides (shared via db when available, device fallback) ---------- */
 const PKEY="tuxmat-supply-pars-v1", PAR_DOC="config/pars";
 let parOverrides={}, parDb=null;
 try{parOverrides=JSON.parse(localStorage.getItem(PKEY))||{}}catch(e){}
 function applyPars(){
-  ITEMS.forEach((it,i)=>{
-    const b=BASE[i]; Object.keys(it).forEach(k=>delete it[k]); Object.assign(it,b);
-    const o=parOverrides[b.n];
+  let curId=null; try{ if((state.view==="walk"||state.view==="item")&&ITEMS[state.idx]) curId=ITEMS[state.idx].id }catch(e){}
+  const rank=s=>STOPS.findIndex(x=>x.id===s);
+  const all=[...BASE,...CUSTOM].map(b=>{
+    const it={...b}, o=parOverrides[b.n];
     if(o && typeof o.par==="number"){ it.type="par"; it.par=o.par; it.unit=o.unit; it.step=o.unit==="each"?1:0.5; delete it.why; }
-  });
+    return it;
+  }).sort((x,y)=>rank(x.s)-rank(y.s));
+  ITEMS.splice(0,ITEMS.length,...all);
   try{ // drop answers that no longer fit an item's type
     ITEMS.forEach(it=>{const a=state.answers[it.id]; if(a && (it.type==="par"?typeof a.onHand!=="number":typeof a.need!=="boolean")){delete state.answers[it.id];delete state.orderQty[it.id]}});
+    if(curId!==null){const p=ITEMS.findIndex(x=>x.id===curId); if(p>=0) state.idx=p;}
   }catch(e){}
 }
 applyPars();
 function cleanOverrides(raw){
   const out={}; if(!raw||typeof raw!=="object") return out;
-  BASE.forEach(b=>{const o=raw[b.n]; if(o&&typeof o.par==="number"&&o.par>=0&&(o.unit==="each"||o.unit==="pack")) out[b.n]={par:o.par,unit:o.unit}});
+  Object.keys(raw).forEach(k=>{const o=raw[k]; if(o&&typeof o.par==="number"&&o.par>=0&&(o.unit==="each"||o.unit==="pack")) out[k]={par:o.par,unit:o.unit}});
   return out;
 }
 function adoptOverrides(raw){
@@ -247,11 +283,22 @@ function adoptOverrides(raw){
   applyPars();
   if(["home","parPick"].includes(state.view)) render();
 }
+function adoptCustom(raw){
+  const next=cleanCustom(raw);
+  if(JSON.stringify(next)===JSON.stringify(CUSTOM)) return;
+  CUSTOM=next;
+  try{localStorage.setItem(CKEY,JSON.stringify(CUSTOM.map(toRaw)))}catch(e){}
+  applyPars();
+  if(["home","parPick"].includes(state.view)) render(); else updateTop();
+}
 const snapData=s=>s&&typeof s.data==="function"?s.data():s;
 (async()=>{
   try{
     if(!window.claude||!claude.use) return;
     const db=await claude.use("db"); if(!db) return;
+    const iref=db.doc(ITEM_DOC); itemDb=iref;
+    try{ const d=snapData(await iref.get()); if(d&&d.items) adoptCustom(d.items); }catch(e){}
+    if(typeof iref.onSnapshot==="function") iref.onSnapshot(s=>{const d=snapData(s); if(d&&d.items) adoptCustom(d.items)});
     const ref=db.doc(PAR_DOC); parDb=ref;
     try{ const d=snapData(await ref.get()); if(d&&d.overrides) adoptOverrides(d.overrides); }catch(e){}
     if(typeof ref.onSnapshot==="function") ref.onSnapshot(s=>{const d=snapData(s); if(d&&d.overrides) adoptOverrides(d.overrides)});
@@ -267,8 +314,13 @@ async function persistPars(){
 const KEY="tuxmat-supply-count-v1";
 let state = load() || fresh();
 if(state.view!=="summary") state.view="home"; // reopen on the home screen
-function fresh(){return {view:"home", idx:0, answers:{}, orderQty:{}, startedAt:null}}
-function load(){try{const s=JSON.parse(localStorage.getItem(KEY));return s&&s.answers?s:null}catch(e){return null}}
+function fresh(){return {v:2, view:"home", idx:0, answers:{}, orderQty:{}, startedAt:null}}
+function load(){try{const s=JSON.parse(localStorage.getItem(KEY)); if(!s||!s.answers) return null;
+  if(!s.v){ // v2 inserted Matcha + Hojicha at index 15: shift saved answers after the kitchenette
+    const shift=o=>{const r={};Object.keys(o||{}).forEach(k=>{const n=+k;r[n>=15?n+2:n]=o[k]});return r};
+    s.answers=shift(s.answers); s.orderQty=shift(s.orderQty); if(s.idx>=15) s.idx+=2; s.v=2;
+  }
+  return s}catch(e){return null}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 
 const touch = matchMedia("(pointer:coarse)").matches;
@@ -295,7 +347,7 @@ function suggested(it){
 const app=document.getElementById("app");
 let busy=false, askChoice=null;
 const VIEWS={home:renderHome,walk:renderWalk,item:renderItem,summary:renderSummary,confirm:renderConfirm,
-  parPick:renderParPick,parNumber:renderParNumber,parUnit:renderParUnit};
+  parPick:renderParPick,parNumber:renderParNumber,parUnit:renderParUnit,addItem:renderAddItem,help:renderHelp};
 
 function render(dir){
   save();
@@ -349,7 +401,8 @@ function renderHome(v){
         ? `<button class="btn" onclick="go('summary','fade')">View order list</button>
            <button class="btn ghost" onclick="go('confirm','fade')">Start a new count</button>`
         : `<button class="btn" onclick="begin()">Start count</button>`}
-      <button class="btn ghost" onclick="openPars()">Adjust pars</button>
+      <div class="row"><button class="btn ghost" onclick="openPars()">Adjust pars</button><button class="btn ghost" onclick="openAdd()">Add item</button></div>
+      <button class="linkbtn" style="width:100%;font-size:13px" onclick="go('help','fwd')">How does this app work?</button>
     </div>`;
 }
 
@@ -372,15 +425,15 @@ function drawParList(animate){
   ITEMS.filter(it=>!q||it.n.toLowerCase().includes(q)).forEach(it=>{
     const s=stopOf(it.s), edited=!!parOverrides[it.n];
     if(it.s!==lastStop){html+=`<div class="floor ${animate?"rise":""}" style="--i:${i++}">${s.floor} · ${s.name}</div>`;lastStop=it.s}
-    html+=`<div class="line tap ${animate?"rise":""}" style="--i:${Math.min(i++,14)}" onclick="pickPar(${it.id})">
+    html+=`<div class="line tap ${animate?"rise":""}" style="--i:${Math.min(i++,14)}" onclick="pickPar('${it.id}')">
       <div><div class="nm">${it.n}</div>${edited?`<div class="meta" style="color:var(--gold)">Adjusted</div>`:""}</div>
       <div class="diff" style="font-weight:400;color:${it.type==="par"?"#fff":"var(--muted)"}">${parLabel(it)} <span class="muted">›</span></div></div>`;
   });
   document.getElementById("parlist").innerHTML=html||`<div class="empty">No items match.</div>`;
 }
-function pickPar(id){ const it=ITEMS[id]; state.parEdit=id; state.parDraft=it.type==="par"?it.par:""; go("parNumber","fwd"); }
+function pickPar(id){ const it=byId(id); if(!it) return; state.parEdit=it.id; state.parDraft=it.type==="par"?it.par:""; go("parNumber","fwd"); }
 function renderParNumber(v){
-  const it=ITEMS[state.parEdit], edited=!!parOverrides[it.n];
+  const it=byId(state.parEdit), edited=!!parOverrides[it.n];
   v.innerHTML=`
     <div class="eyebrow">Adjust pars</div>
     <div class="card">
@@ -393,7 +446,7 @@ function renderParNumber(v){
         <button type="button" onclick="bumpPar(1)" aria-label="More">+</button>
       </div>
       <div class="unit">Use .5 for a half.</div>
-      ${edited?`<button class="linkbtn" style="width:100%" onclick="resetPar()">Reset to original par (${parLabel(BASE[it.id])})</button>`:""}
+      ${edited?`<button class="linkbtn" style="width:100%" onclick="resetPar()">Reset to original par (${parLabel(origOf(it))})</button>`:""}
     </div>
     ${actions(`<button class="btn" id="pnext" onclick="go('parUnit','fwd')">Next</button>`)}`;
   const q=document.getElementById("pqty");
@@ -408,7 +461,7 @@ function bumpPar(d){
   q.classList.remove("pulse"); void q.offsetWidth; q.classList.add("pulse"); checkPar();
 }
 function renderParUnit(v){
-  const it=ITEMS[state.parEdit], n=parseFloat(state.parDraft);
+  const it=byId(state.parEdit), n=parseFloat(state.parDraft);
   const cur=parOverrides[it.n]?parOverrides[it.n].unit:(it.unit==="each"?"each":it.unit==="pack"?"pack":null);
   state.parUnit=cur;
   v.innerHTML=`
@@ -433,7 +486,7 @@ function pickUnit(u){
 function clearItemAnswer(it){ delete state.answers[it.id]; delete state.orderQty[it.id]; }
 async function savePar(){
   if(busy) return;
-  const it=ITEMS[state.parEdit], n=parseFloat(state.parDraft), u=state.parUnit;
+  const it=byId(state.parEdit), n=parseFloat(state.parDraft), u=state.parUnit;
   if(isNaN(n)||n<0||!u) return;
   const wasType=it.type, wasUnit=it.unit;
   parOverrides[it.n]={par:n,unit:u};
@@ -444,12 +497,111 @@ async function savePar(){
   go("parPick","back");
 }
 async function resetPar(){
-  const it=ITEMS[state.parEdit], wasType=it.type, wasUnit=it.unit;
+  const it=byId(state.parEdit), wasType=it.type, wasUnit=it.unit;
   delete parOverrides[it.n]; applyPars();
   if(it.type!==wasType||it.unit!==wasUnit) clearItemAnswer(it);
   const shared=await persistPars();
   toast(`${it.n}: original par restored${shared?"":" (this device)"}`);
   go("parPick","back");
+}
+
+/* ---------- Add item ---------- */
+function openAdd(){ state.add={n:"",par:"",unit:null,s:null}; go("addItem","fwd"); }
+function renderAddItem(v){
+  const a=state.add||(state.add={n:"",par:"",unit:null,s:null});
+  let locs="";
+  STOPS.forEach(s=>{locs+=`<button type="button" data-s="${s.id}" class="${a.s===s.id?"on":""}" onclick="addLoc('${s.id}')">${s.name}<small>${s.floor}</small></button>`});
+  v.innerHTML=`
+    <div class="eyebrow">Add item</div>
+    <h1>New item</h1>
+    <p class="lead">It will come up in the count at the location you pick.</p>
+    <div class="card">
+      <label class="lbl" for="aname">What is the item?</label>
+      <input id="aname" class="text" type="text" maxlength="80" enterkeyhint="next" placeholder="e.g. Coffee Filters" value="${esc(a.n)}" oninput="state.add.n=this.value;checkAdd()">
+      <label class="lbl" for="apar" style="margin-top:22px">What's the par? <span class="muted">Leave blank if you don't know yet.</span></label>
+      <div class="stepper" style="margin-top:0">
+        <button type="button" onclick="bumpAdd(-1)" aria-label="Less">−</button>
+        <input id="apar" type="number" inputmode="decimal" min="0" step="0.5" value="${esc(a.par)}" placeholder="—" oninput="state.add.par=this.value;checkAdd()">
+        <button type="button" onclick="bumpAdd(1)" aria-label="More">+</button>
+      </div>
+      <div class="reveal" id="aunitwrap"><div><div class="choice" style="margin-top:4px">
+        <button type="button" id="au-each" class="${a.unit==="each"?"on":""}" onclick="addUnit('each')">Each</button>
+        <button type="button" id="au-pack" class="${a.unit==="pack"?"on":""}" onclick="addUnit('pack')">Packs</button>
+      </div></div></div>
+      <label class="lbl" style="margin-top:22px">Where is it located?</label>
+      <div class="choice grid" id="alocs">${locs}</div>
+    </div>
+    ${actions(`<div class="unit" id="ahint" style="margin-bottom:8px"></div><button class="btn" id="asave" onclick="saveItem()">Add item</button>`)}`;
+  if(!touch) document.getElementById("aname").focus({preventScroll:true});
+  checkAdd();
+}
+function addLoc(id){ state.add.s=id; document.querySelectorAll("#alocs button").forEach(b=>b.classList.toggle("on",b.dataset.s===id)); checkAdd(); }
+function addUnit(u){ state.add.unit=u; document.getElementById("au-each").classList.toggle("on",u==="each"); document.getElementById("au-pack").classList.toggle("on",u==="pack"); checkAdd(); }
+function bumpAdd(d){
+  const q=document.getElementById("apar"), cur=parseFloat(q.value)||0, val=Math.max(0,cur+d*(Number.isInteger(cur)?1:0.5));
+  q.value=Math.round(val*100)/100; state.add.par=q.value;
+  q.classList.remove("pulse"); void q.offsetWidth; q.classList.add("pulse"); checkAdd();
+}
+function addProblem(){
+  const a=state.add||{}, n=(a.n||"").replace(/[<>]/g,"").trim();
+  if(!n) return "Enter the item name.";
+  if(ITEMS.some(x=>x.n.toLowerCase()===n.toLowerCase())) return "That item is already on the list.";
+  if(String(a.par??"").trim()!==""){ const p=parseFloat(a.par); if(isNaN(p)||p<0) return "Enter a valid par, or leave it blank."; if(!a.unit) return "Is the par in eaches or packs?"; }
+  if(!a.s) return "Pick where it's located.";
+  return "";
+}
+function checkAdd(){
+  const btn=document.getElementById("asave"); if(!btn) return;
+  const p=addProblem(); btn.disabled=!!p || savingItem; document.getElementById("ahint").textContent=p;
+  document.getElementById("aunitwrap").classList.toggle("open",String(state.add.par??"").trim()!=="");
+}
+let savingItem=false;
+async function saveItem(){
+  if(busy||savingItem||addProblem()) return;
+  savingItem=true; document.getElementById("asave").disabled=true;
+  const a=state.add, n=a.n.replace(/[<>]/g,"").trim(), p=parseFloat(a.par);
+  const raw={id:"c"+Date.now().toString(36)+Math.random().toString(36).slice(2,6), n, s:a.s};
+  if(!isNaN(p)){ raw.par=p; raw.unit=a.unit; }
+  let list=CUSTOM.map(toRaw);
+  if(itemDb){ try{ const d=snapData(await itemDb.get()); if(d&&Array.isArray(d.items)) list=d.items; }catch(e){} }
+  CUSTOM=cleanCustom(list.concat([raw]));
+  try{localStorage.setItem(CKEY,JSON.stringify(CUSTOM.map(toRaw)))}catch(e){}
+  applyPars();
+  let shared=false;
+  if(itemDb){ try{ await itemDb.set({items:CUSTOM.map(toRaw), updatedAt:new Date().toISOString()}); shared=true; }catch(e){} }
+  savingItem=false; state.add=null;
+  toast(`${n} added to ${stopOf(raw.s).name}${shared?"":" (this device)"}`);
+  go("home","back");
+}
+
+/* ---------- How it works ---------- */
+function renderHelp(v){
+  v.innerHTML=`
+    <div class="eyebrow">How it works</div>
+    <h1>Using Supply Count</h1>
+    <div class="card help">
+      <h3>1. Walk the route</h3>
+      <p>Tap <b>Start count</b>. The app walks you through the office in order: upstairs first (near Yuchen’s office, near PD, then the kitchenette), then downstairs (the multi-purpose room, then the lobby).</p>
+      <p>At each stop, tap <b>I’m here</b> and count the items one at a time. When it’s time to change floors, the app tells you to head downstairs.</p>
+      <p>Your progress saves as you go. Tap <b>Pause</b> to stop, and <b>Resume count</b> on the home screen to pick up where you left off.</p>
+    </div>
+    <div class="card help">
+      <h3>2. The par system</h3>
+      <p>A par is the minimum we want on hand. Enter what’s on the shelf, and the app compares it to the par. If you’re <b>at or below par</b>, the item goes on the order list.</p>
+      <div class="example">
+        <div class="eyebrow" style="margin-bottom:6px">Example</div>
+        Highlighters have a par of <b>5</b>. You count <b>3</b>, which is 2 below par, so Highlighters go on the order list with a suggested quantity of 2. If you count <b>7</b>, no order is needed.
+      </div>
+      <p>For partial boxes, use ½. Some items don’t have a par yet. For those, the app asks whether we need to order more and, if so, how many.</p>
+      <p>Use <b>Adjust pars</b> on the home screen to change a par, and <b>Add item</b> to add something new to the count.</p>
+    </div>
+    <div class="card help">
+      <h3>3. Copy the order list</h3>
+      <p>After the last item in the lobby, tap <b>Finish</b>. The order list shows everything that needs ordering, grouped by supplier.</p>
+      <p>Check the suggested quantities and change any you need to. Then tap <b>Copy order list</b> and paste it into an email or message.</p>
+      <p>Below the order list is the full count. Tap any item there to fix it.</p>
+    </div>
+    <div class="actions"><button class="btn" onclick="go('home','back')">Got it</button></div>`;
 }
 
 function renderConfirm(v){
@@ -569,6 +721,7 @@ function next(){
 function back(){
   if(busy) return;
   askChoice=null;
+  if(state.view==="addItem"||state.view==="help"){go("home","back");return}
   if(state.view==="parUnit"){go("parNumber","back");return}
   if(state.view==="parNumber"){go("parPick","back");return}
   if(state.view==="parPick"){go("home","back");return}
@@ -585,7 +738,7 @@ function back(){
 function begin(){ state=fresh(); state.startedAt=new Date().toISOString(); state.view="walk"; render("fwd"); }
 function resume(){ const i=ITEMS.findIndex(x=>!state.answers[x.id]); state.idx=i<0?0:i; state.view="walk"; render("fwd"); }
 function go(view,dir){ askChoice=null; state.view=view; render(dir); }
-function edit(id){ state.idx=id; state.view="item"; render("fwd"); }
+function edit(id){ const p=ITEMS.findIndex(x=>String(x.id)===String(id)); if(p<0) return; state.idx=p; state.view="item"; render("fwd"); }
 
 function renderSummary(v){
   const orders=ITEMS.filter(needsOrder);
@@ -593,15 +746,15 @@ function renderSummary(v){
   const bySup={}; orders.forEach(it=>(bySup[it.sup]=bySup[it.sup]||[]).push(it));
   let i=0, orderHtml="";
   if(!orders.length) orderHtml=`<div class="empty">Everything is above par. Nothing to order.</div>`;
-  Object.keys(bySup).sort().forEach(sup=>{
-    orderHtml+=`<div class="sup rise" style="--i:${i++}"><span class="floor" style="margin:0">${sup}</span><span class="pill">${bySup[sup].length} item${bySup[sup].length>1?"s":""}</span></div>`;
+  Object.keys(bySup).sort(supSort).forEach(sup=>{
+    orderHtml+=`<div class="sup rise" style="--i:${i++}"><span class="floor" style="margin:0">${sup||"Supplier not set"}</span><span class="pill">${bySup[sup].length} item${bySup[sup].length>1?"s":""}</span></div>`;
     bySup[sup].forEach(it=>{
       const a=state.answers[it.id];
       const q=state.orderQty[it.id]!=null?state.orderQty[it.id]:suggested(it);
       const meta = it.type==="par" ? `On hand ${fmtQty(a.onHand)} · par ${fmtQty(it.par)} ${plural(it.par,it.unit)}` : it.why;
       orderHtml+=`<div class="line rise" style="--i:${i++}">
         <div><div class="nm">${it.n}</div><div class="meta">${meta}</div></div>
-        <div class="qwrap"><input class="qty" ${it.type==="par"?`type="number" inputmode="decimal" min="0" step="${it.step}"`:'type="text"'} value="${esc(String(q))}" onchange="setQty(${it.id},this.value)" aria-label="Order quantity for ${esc(it.n)}">
+        <div class="qwrap"><input class="qty" ${it.type==="par"?`type="number" inputmode="decimal" min="0" step="${it.step}"`:'type="text"'} value="${esc(String(q))}" onchange="setQty('${it.id}',this.value)" aria-label="Order quantity for ${esc(it.n)}">
         ${it.type==="par"?`<small>${plural(2,it.unit)}</small>`:""}</div></div>`;
     });
   });
@@ -618,7 +771,7 @@ function renderSummary(v){
       meta=it.why;
       if(a) diff=a.need?`<span class="tag">Order${a.qty?" · "+esc(a.qty):""}</span>`:`<span class="pos">No</span>`;
     }
-    full+=`<div class="line tap" onclick="edit(${it.id})"><div><div class="nm">${it.n}</div><div class="meta">${meta}</div></div><div class="diff">${diff}</div></div>`;
+    full+=`<div class="line tap" onclick="edit('${it.id}')"><div><div class="nm">${it.n}</div><div class="meta">${meta}</div></div><div class="diff">${diff}</div></div>`;
   });
 
   v.innerHTML=`
@@ -636,13 +789,14 @@ function renderSummary(v){
     <div class="row" style="margin-top:14px"><button class="linkbtn" style="text-align:left" onclick="go('home','fade')">← Home</button>
       <button class="linkbtn" style="text-align:right" onclick="go('confirm','fade')">Start a new count</button></div>`;
 }
+function supSort(a,b){ return (a==="")-(b==="") || a.localeCompare(b); }
 function setQty(id,val){ state.orderQty[id]=val; save(); }
 function orderText(){
   const orders=ITEMS.filter(needsOrder); if(!orders.length) return "Supply count: nothing to order.";
   const bySup={}; orders.forEach(it=>(bySup[it.sup]=bySup[it.sup]||[]).push(it));
   let t=`Office supply order — ${new Date(state.startedAt||Date.now()).toLocaleDateString("en-CA")}\n`;
-  Object.keys(bySup).sort().forEach(sup=>{
-    t+=`\n${sup}\n`;
+  Object.keys(bySup).sort(supSort).forEach(sup=>{
+    t+=`\n${sup||"Supplier not set"}\n`;
     bySup[sup].forEach(it=>{
       const q=state.orderQty[it.id]!=null?state.orderQty[it.id]:suggested(it);
       const unit=it.type==="par"?" "+plural(parseFloat(q),it.unit):"";
